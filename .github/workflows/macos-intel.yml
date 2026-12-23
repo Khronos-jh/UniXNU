@@ -330,9 +330,17 @@ jobs:
           # (UniXNU/UniXNU@5243c68); the current upstream submodule already carries a rewritten window/block layout.
           git -C "$GITHUB_WORKSPACE/drivers/DarwinBoot" fetch --depth 1 origin 5243c68ec332a227fe3680cd5da6d5a0e127035c
           git -C "$GITHUB_WORKSPACE/drivers/DarwinBoot" checkout -q FETCH_HEAD
-          # Mu_Basecore inside the firmware checkout needs its own nested submodules (libfdt, mipisyst,
-          # brotli, libspdm); Mu-Silicium's Common/Mu and OpenSSLLib pins are submodules as well.
-          git -C device/sources/uefi-caihong submodule update --init --recursive --depth 1
+          # The firmware checkout resolves MdePkg from its own Mu_Basecore copy, so that copy needs its
+          # nested submodules (Brotli, libfdt, mipisyst, libspdm); the edk2 feed checkout has its own.
+          # (A plain --recursive would also descend into libspdm's test/OpenSSL trees, which the build never reads.)
+          git -C device/sources/uefi-caihong submodule update --init --depth 1 -- Common/Mu Common/Mu_OEM_Sample Mu_Basecore
+          git -C device/sources/uefi-caihong/Mu_Basecore submodule update --init --depth 1 -- \
+            BaseTools/Source/C/BrotliCompress/brotli \
+            MdeModulePkg/Library/BrotliCustomDecompressLib/brotli \
+            MdeModulePkg/Universal/RegularExpressionDxe/oniguruma \
+            MdePkg/Library/BaseFdtLib/libfdt \
+            MdePkg/Library/MipiSysTLib/mipisyst \
+            SecurityPkg/DeviceSecurity/SpdmLib/libspdm
           python3 -m pip install --quiet --disable-pip-version-check -r device/sources/uefi-caihong/pip-requirements.txt
           ./unixnu build firmware --uefi device/sources/uefi-caihong --target RELEASE
           # board.toml resolves [bootimg] dtb under the build tree, which has no sources/ checkout
