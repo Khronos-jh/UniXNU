@@ -44,6 +44,10 @@ on:
         description: Treat the trust cache URL as an owner-signed bundle
         type: boolean
         default: false
+      unique_chip_id:
+        description: Platform seed as hex (optional; empty reads the UNIXNU_UNIQUE_CHIP_ID secret)
+        required: false
+        default: ""
       data_seed_url:
         description: Data seed URL (optional; masked in the logs)
         required: false
@@ -110,7 +114,7 @@ jobs:
       - name: Check the inputs
         id: check
         env:
-          HAS_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID != '' }}
+          HAS_CHIP_ID: ${{ inputs.unique_chip_id != '' || secrets.UNIXNU_UNIQUE_CHIP_ID != '' }}
           OWNER_TRUST_CACHE: ${{ inputs.owner_trust_cache }}
           GROW_GIB: ${{ inputs.grow_gib }}
           SKIP_SETUP: ${{ inputs.skip_setup }}
@@ -241,7 +245,7 @@ jobs:
         id: payload
         if: contains(inputs.steps, 'payload')
         env:
-          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          UNIXNU_UNIQUE_CHIP_ID: ${{ inputs.unique_chip_id || secrets.UNIXNU_UNIQUE_CHIP_ID }}
           SKIP_SETUP: ${{ inputs.skip_setup }}
           OWNER_TRUST_CACHE: ${{ inputs.owner_trust_cache }}
         run: |
@@ -261,7 +265,7 @@ jobs:
         id: logs
         if: always() && steps.check.outcome == 'success'
         env:
-          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          UNIXNU_UNIQUE_CHIP_ID: ${{ inputs.unique_chip_id || secrets.UNIXNU_UNIQUE_CHIP_ID }}
           BOARD: ${{ steps.check.outputs.board }}
           WORK: ${{ steps.check.outputs.work }}
         run: |
