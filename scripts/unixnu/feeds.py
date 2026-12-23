@@ -17,6 +17,7 @@ separate checkouts. Nothing fetched or linked is copied into either repository.
 import hashlib
 import re
 import os
+import time
 from pathlib import Path
 
 from .config import KINDS, LOCAL_KINDS, load_toml
@@ -297,6 +298,23 @@ def resolve_soc(ctx, name, allow_fetch):
     return module
 
 
+GIT_TRANSFER_ARGS = ['-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=90']
+
+
+def _git_retry(directory, args, attempts=4):
+    """Run a network git command, retrying transient transfer failures (early EOF, stalled HTTP)."""
+    for attempt in range(attempts):
+        try:
+            run(['git', '-C', directory, *GIT_TRANSFER_ARGS, *args])
+            return
+        except Error:
+            if attempt + 1 == attempts:
+                raise
+            delay = 15 * (attempt + 1)
+            log(f'git {args[0]} failed; retrying in {delay}s (attempt {attempt + 2}/{attempts})')
+            time.sleep(delay)
+
+
 def fetch(ctx, modules, update=False, only=None):
     """Shallow, blobless, sparse checkout of git modules (all, or the named ones); returns {source name: commit}.
 
@@ -330,15 +348,15 @@ def fetch(ctx, modules, update=False, only=None):
             git(directory, 'sparse-checkout', 'set', '--cone', *paths)
             git(directory, 'config', 'remote.origin.promisor', 'true')
             git(directory, 'config', 'remote.origin.partialclonefilter', 'blob:none')
-            run(['git', '-C', directory, 'fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', target])
+            _git_retry(directory, ['fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', target])
         else:
             git(directory, 'sparse-checkout', 'disable')
-            run(['git', '-C', directory, 'fetch', '-q', '--depth', '1', 'origin', target])
+            _git_retry(directory, ['fetch', '-q', '--depth', '1', 'origin', target])
         git(directory, 'checkout', '-q', '--detach', 'FETCH_HEAD')
         if entry.get('submodules'):
             # Upstream trees such as edk2 need their own submodules. UniXNU module submodules are
             # updated from the root and device repositories by update_submodules().
-            run(['git', '-C', directory, 'submodule', 'update', '--init', '--depth', '1', '--', *entry['submodules']])
+            _git_retry(directory, ['submodule', 'update', '--init', '--depth', '1', '--', *entry['submodules']])
         _attach(members, directory, git(directory, 'rev-parse', 'HEAD').strip(), commits)
     return commits
 
