@@ -64,6 +64,10 @@ on:
         description: Mark Setup as done in the Data seed
         type: boolean
         default: false
+      publish_images:
+        description: Publish kernel.macho, payload.img and userdata-root.img to a release of the private image repository
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -300,6 +304,23 @@ jobs:
           if [ "$SKIP_SETUP" = true ]; then args+=(--skip-setup); fi
           # --init-data is not passed here: the seed was created and bound during the Build kernel step.
           ./unixnu build payload "${args[@]}"
+
+      - name: Publish the images to a release
+        id: publish
+        if: contains(inputs.steps, 'payload') && steps.payload.outcome == 'success'
+        env:
+          WORK: ${{ steps.check.outputs.work }}
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          UNIQUE_CHIP_ID: ${{ inputs.unique_chip_id || secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          PUBLISH_IMAGES: ${{ inputs.publish_images }}
+        run: |
+          if [ "$PUBLISH_IMAGES" != true ]; then
+            echo "publish: skipped (publish_images is not true)"
+            exit 0
+          fi
+          bash scripts/publish-images.sh
 
       - name: Collect the text logs
         id: logs
