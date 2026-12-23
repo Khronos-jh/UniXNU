@@ -41,19 +41,21 @@ size_of() { wc -c < "$1" | tr -d ' '; }
 tag="opd2404-macos27-run-${RUN_ID}"
 kernel="$WORK/kernel/kernel.macho"
 payload="$WORK/payload/payload.img"
+boot="$WORK/boot/boot.img"
 userdata="$WORK/userdata/userdata-root.img"
 seed="$WORK/runtime/data.dbr"
 
 echo "publish: preparing release $tag in $PUBLISH_REPO"
 
 # --- checksums of the whole files -------------------------------------------
-kernel_sha=""; payload_sha=""; userdata_sha=""; seed_sha=""
+kernel_sha=""; payload_sha=""; boot_sha=""; userdata_sha=""; seed_sha=""
 if [[ -f "$kernel" ]]; then kernel_sha=$(sha256 "$kernel"); fi
+if [[ -f "$boot" ]]; then boot_sha=$(sha256 "$boot"); fi
 if [[ -f "$payload" ]]; then payload_sha=$(sha256 "$payload"); fi
 if [[ -f "$userdata" ]]; then userdata_sha=$(sha256 "$userdata"); fi
 if [[ -f "$seed" ]]; then seed_sha=$(sha256 "$seed"); fi
 
-if [[ -z "$kernel_sha" && -z "$payload_sha" && -z "$userdata_sha" ]]; then
+if [[ -z "$kernel_sha" && -z "$payload_sha" && -z "$boot_sha" && -z "$userdata_sha" ]]; then
   echo "publish: nothing to publish under $WORK" >&2
   exit 1
 fi
@@ -69,6 +71,7 @@ fi
   echo "| --- | --- | --- |"
   if [[ -f "$kernel" ]]; then echo "| kernel.macho | $(size_of "$kernel") | \`${kernel_sha}\` |"; fi
   if [[ -f "$payload" ]]; then echo "| payload.img | $(size_of "$payload") | \`${payload_sha}\` |"; fi
+  if [[ -f "$boot" ]]; then echo "| boot.img | $(size_of "$boot") | \`${boot_sha}\` |"; fi
   if [[ -f "$seed" ]]; then echo "| data.dbr | $(size_of "$seed") | \`${seed_sha}\` |"; fi
   if [[ -f "$userdata" ]]; then echo "| userdata-root.img | $(size_of "$userdata") | \`${userdata_sha}\` |"; fi
   echo
@@ -140,6 +143,10 @@ fi
 if [[ -f "$payload" ]]; then
   record payload.img "$payload_sha" "$(size_of "$payload")"
   upload_asset "$payload" payload.img
+fi
+if [[ -f "$boot" ]]; then
+  record boot.img "$boot_sha" "$(size_of "$boot")"
+  upload_asset "$boot" boot.img
 fi
 if [[ -f "$seed" ]]; then
   record data.dbr "$seed_sha" "$(size_of "$seed")"
