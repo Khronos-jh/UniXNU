@@ -328,7 +328,8 @@ jobs:
           ln -sfn "$GITHUB_WORKSPACE" device/sources/UniXNU
           python3 -m pip install --quiet --disable-pip-version-check -r device/sources/uefi-caihong/pip-requirements.txt
           ./unixnu build firmware --uefi device/sources/uefi-caihong --target RELEASE
-          ./unixnu bootimg --uefi device/sources/uefi-caihong --target RELEASE
+          # board.toml resolves [bootimg] dtb under the build tree, which has no sources/ checkout
+          ./unixnu bootimg --uefi device/sources/uefi-caihong --dtb device/sources/uefi-caihong/Resources/DTBs/caihong.dtb --target RELEASE
           ls -l "$WORK/boot"
 
       - name: Publish the images to a release
