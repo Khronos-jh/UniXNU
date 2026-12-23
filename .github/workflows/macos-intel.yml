@@ -174,7 +174,7 @@ jobs:
           LLVM_PREFIX=$(brew --prefix llvm@20)
           echo "CLANG_BIN=$LLVM_PREFIX/bin" >> "$GITHUB_ENV"
           echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
-          brew install unifdef dtc bison || echo '::warning::some small tools may be missing'
+          brew install unifdef dtc bison mtools || echo '::warning::some small tools may be missing'
           for tool in unifdef dtc bison mformat mcopy; do
             if ! command -v "$tool" >/dev/null && [ -x "$(brew --prefix)/bin/$tool" ]; then
               echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
