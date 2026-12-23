@@ -183,9 +183,9 @@ jobs:
       - name: Install host tools
         run: |
           set -e
-          # The macos-26-intel image ships Homebrew llvm@20 (clang, lld-link, llvm-lib, llvm-rc),
-          # cmake, ninja and zstd; Homebrew has dropped x86_64 macOS bottles for current formulas,
-          # so avoid brew install llvm (which would compile LLVM from source for hours).
+          # The macos-26-intel image ships Homebrew llvm@20 (clang, llvm-ar, llvm-rc, llvm-objcopy,
+          # llvm-nm) plus cmake, ninja and zstd; Homebrew has dropped x86_64 macOS bottles for current
+          # unversioned formulas, so avoid brew install llvm (that would build LLVM from source for hours).
           LLVM_PREFIX=$(brew --prefix llvm@20)
           echo "CLANG_BIN=$LLVM_PREFIX/bin" >> "$GITHUB_ENV"
           echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
@@ -204,6 +204,36 @@ jobs:
           tar -xzf "$RUNNER_TEMP/ipsw.tar.gz" -C "$RUNNER_TEMP" ipsw
           chmod +x "$RUNNER_TEMP/ipsw"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Prepare EDK II CLANGPDB toolchain
+        id: edk2_tools
+        run: |
+          set -e
+          # EDK2's CLANGPDB target links PE/COFF with lld-link and needs clang, lld-link, llvm-lib and
+          # llvm-rc from one LLVM release. llvm@20 ships everything but the linker, which lives in the
+          # separate lld@20 keg; llvm-lib is not built on macOS, so expose llvm-ar under that name the
+          # way Debian's llvm-lib package does ("llvm-ar" dispatched through argv[0]).
+          brew install lld@20
+          LLVM_BIN="$(brew --prefix llvm@20)/bin"
+          LLD_BIN="$(brew --prefix lld@20)/bin"
+          STAGE="$RUNNER_TEMP/clangpdb"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          for tool in clang llvm-rc llvm-objcopy llvm-nm llvm-ar llvm-strip; do
+            ln -sf "$LLVM_BIN/$tool" "$STAGE/$tool"
+          done
+          if [ -x "$LLVM_BIN/llvm-lib" ]; then
+            ln -sf "$LLVM_BIN/llvm-lib" "$STAGE/llvm-lib"
+          else
+            ln -sf "$LLVM_BIN/llvm-ar" "$STAGE/llvm-lib"
+          fi
+          ln -sf "$LLD_BIN/lld-link" "$STAGE/lld-link"
+          echo "$LLD_BIN" >> "$GITHUB_PATH"
+          "$STAGE/clang" --version | head -n 1
+          "$STAGE/lld-link" --version | head -n 1
+          "$STAGE/llvm-rc" --version | head -n 1
+          ls -l "$STAGE"
+          echo "EDK2_CLANG_BIN=$STAGE" >> "$GITHUB_ENV"
 
       - name: Report the runner toolchain
         run: |
@@ -321,7 +351,7 @@ jobs:
         if: contains(inputs.steps, 'payload') && steps.payload.outcome == 'success'
         env:
           WORK: ${{ steps.check.outputs.work }}
-          CLANG_BIN: ${{ env.CLANG_BIN }}
+          CLANG_BIN: ${{ env.EDK2_CLANG_BIN }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p device/sources
