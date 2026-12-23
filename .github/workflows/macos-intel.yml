@@ -115,6 +115,16 @@ jobs:
           submodules: recursive
           token: ${{ secrets.UNIXNU_DEVICE_TOKEN || github.token }}
 
+      - name: Check out the caihong firmware source
+        if: contains(inputs.steps, 'payload')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Khronos-jh/uefi-caihong
+          ref: main
+          path: device/sources/uefi-caihong
+          submodules: false
+          persist-credentials: false
+
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.13"
@@ -305,9 +315,24 @@ jobs:
           # --init-data is not passed here: the seed was created and bound during the Build kernel step.
           ./unixnu build payload "${args[@]}"
 
+      - name: Build firmware and boot image
+        id: bootimg
+        if: contains(inputs.steps, 'payload') && steps.payload.outcome == 'success'
+        env:
+          WORK: ${{ steps.check.outputs.work }}
+          CLANG_BIN: ${{ env.CLANG_BIN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p device/sources
+          ln -sfn "$GITHUB_WORKSPACE" device/sources/UniXNU
+          python3 -m pip install --quiet --disable-pip-version-check -r device/sources/uefi-caihong/pip-requirements.txt
+          ./unixnu build firmware --uefi device/sources/uefi-caihong --target RELEASE
+          ./unixnu bootimg --uefi device/sources/uefi-caihong --target RELEASE
+          ls -l "$WORK/boot"
+
       - name: Publish the images to a release
         id: publish
-        if: contains(inputs.steps, 'payload') && steps.payload.outcome == 'success'
+        if: always() && contains(inputs.steps, 'payload') && steps.payload.outcome == 'success'
         env:
           WORK: ${{ steps.check.outputs.work }}
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
@@ -374,6 +399,7 @@ jobs:
           KERNEL: ${{ steps.kernel.outcome }}
           USERDATA: ${{ steps.userdata.outcome }}
           PAYLOAD: ${{ steps.payload.outcome }}
+          BOOTIMG: ${{ steps.bootimg.outcome }}
         run: |
           {
             echo "## macOS build: ${BOARD:-unknown} (${DEFCONFIG}, ${STEPS})"
@@ -383,6 +409,7 @@ jobs:
             echo "| kernel | ${KERNEL:-skipped} |"
             echo "| userdata | ${USERDATA:-skipped} |"
             echo "| payload | ${PAYLOAD:-skipped} |"
+            echo "| firmware + boot.img | ${BOOTIMG:-skipped} |"
             echo
             echo "This workflow only checks that the build works. It publishes text logs (7 days) and no images."
             xcodebuild -version 2>/dev/null | head -n 1 || true
