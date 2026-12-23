@@ -330,6 +330,9 @@ jobs:
           # (UniXNU/UniXNU@5243c68); the current upstream submodule already carries a rewritten window/block layout.
           git -C "$GITHUB_WORKSPACE/drivers/DarwinBoot" fetch --depth 1 origin 5243c68ec332a227fe3680cd5da6d5a0e127035c
           git -C "$GITHUB_WORKSPACE/drivers/DarwinBoot" checkout -q FETCH_HEAD
+          # Mu_Basecore inside the firmware checkout needs its own nested submodules (libfdt, mipisyst,
+          # brotli, libspdm); Mu-Silicium's Common/Mu and OpenSSLLib pins are submodules as well.
+          git -C device/sources/uefi-caihong submodule update --init --recursive --depth 1
           python3 -m pip install --quiet --disable-pip-version-check -r device/sources/uefi-caihong/pip-requirements.txt
           ./unixnu build firmware --uefi device/sources/uefi-caihong --target RELEASE
           # board.toml resolves [bootimg] dtb under the build tree, which has no sources/ checkout
