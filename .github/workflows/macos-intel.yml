@@ -174,7 +174,11 @@ jobs:
           LLVM_PREFIX=$(brew --prefix llvm@20)
           echo "CLANG_BIN=$LLVM_PREFIX/bin" >> "$GITHUB_ENV"
           echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
-          brew install unifdef dtc bison mtools || echo '::warning::some small tools may be missing'
+          brew install unifdef dtc bison mtools openssl@3 || echo '::warning::some small tools may be missing'
+          # The root-policy signer calls the openssl CLI: prefer the OpenSSL 3 keg over the system LibreSSL.
+          OPENSSL_PREFIX=$(brew --prefix openssl@3)
+          echo "$OPENSSL_PREFIX/bin" >> "$GITHUB_PATH"
+          echo "OPENSSL_PREFIX=$OPENSSL_PREFIX" >> "$GITHUB_ENV"
           for tool in unifdef dtc bison mformat mcopy; do
             if ! command -v "$tool" >/dev/null && [ -x "$(brew --prefix)/bin/$tool" ]; then
               echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
@@ -230,6 +234,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash -euo pipefail -c "$PRE_BUILD"
 
+      - name: Prepare verified root policies
+        id: root_policies
+        if: contains(inputs.steps, 'kernel')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # Decrypt the three 26C62 root images and sign them with one fresh owner key before the
+          # kernel build, so the storage archive carries real verified-root policies instead of
+          # placeholder headers synthesized from board digests.
+          ./unixnu tree
+          python3 scripts/prepare-root-policies.py
+
       - name: Build kernel
         id: kernel
         env:
@@ -250,8 +266,17 @@ jobs:
       - name: Build userdata
         id: userdata
         if: contains(inputs.steps, 'userdata')
+        env:
+          WORK: ${{ steps.check.outputs.work }}
         run: |
-          ./unixnu build userdata
+          # The root hash tables (NAME.vroot) stay local inputs of the userdata image; the boot
+          # image carries only the signed 544-byte headers.
+          args=()
+          for window in OS SystemOS App; do
+            table="$WORK/tree/build/verified-root-$window/hashes.bin"
+            if [ -f "$table" ]; then args+=(--object "$window.vroot=$table"); fi
+          done
+          ./unixnu build userdata "${args[@]}"
           df -h "$GITHUB_WORKSPACE"
 
       - name: Build payload
