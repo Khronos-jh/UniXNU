@@ -82,6 +82,7 @@ env:
   HOMEBREW_NO_AUTO_UPDATE: 1
   HOMEBREW_NO_INSTALL_CLEANUP: 1
   HOMEBREW_NO_ENV_HINTS: 1
+  HOMEBREW_NO_INSTALL_UPGRADE: 1
 
 defaults:
   run:
@@ -213,7 +214,10 @@ jobs:
           # llvm-rc from one LLVM release. llvm@20 ships everything but the linker, which lives in the
           # separate lld@20 keg; llvm-lib is not built on macOS, so expose llvm-ar under that name the
           # way Debian's llvm-lib package does ("llvm-ar" dispatched through argv[0]).
-          brew install lld@20
+          # HOMEBREW_NO_INSTALL_UPGRADE keeps brew from rebuilding stale dependencies (cmake, openssl@3)
+          # from source on the x86_64 Tier 3 image, where no bottles are published any more.
+          HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install lld@20
+          command -v "$(brew --prefix lld@20)/bin/lld-link" >/dev/null
           LLVM_BIN="$(brew --prefix llvm@20)/bin"
           LLD_BIN="$(brew --prefix lld@20)/bin"
           STAGE="$RUNNER_TEMP/clangpdb"
@@ -231,7 +235,9 @@ jobs:
           echo "$LLD_BIN" >> "$GITHUB_PATH"
           "$STAGE/clang" --version | head -n 1
           "$STAGE/lld-link" --version | head -n 1
-          "$STAGE/llvm-rc" --version | head -n 1
+          # llvm-rc has no --version flag (it exits 1 with "Exactly one input file should be provided").
+          "$STAGE/llvm-rc" /? >/dev/null 2>&1 || true
+          test -x "$STAGE/llvm-rc"
           ls -l "$STAGE"
           echo "EDK2_CLANG_BIN=$STAGE" >> "$GITHUB_ENV"
 
