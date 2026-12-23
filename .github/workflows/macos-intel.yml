@@ -48,6 +48,10 @@ on:
         description: Platform seed as hex (optional; empty reads the UNIXNU_UNIQUE_CHIP_ID secret)
         required: false
         default: ""
+      init_data:
+        description: Create the first-install Data seed from the IPSW when none is cached (uses sudo on the runner)
+        type: boolean
+        default: false
       data_seed_url:
         description: Data seed URL (optional; masked in the logs)
         required: false
@@ -248,6 +252,7 @@ jobs:
           UNIXNU_UNIQUE_CHIP_ID: ${{ inputs.unique_chip_id || secrets.UNIXNU_UNIQUE_CHIP_ID }}
           SKIP_SETUP: ${{ inputs.skip_setup }}
           OWNER_TRUST_CACHE: ${{ inputs.owner_trust_cache }}
+          INIT_DATA: ${{ inputs.init_data }}
         run: |
           args=()
           if [ -f "$RUNNER_TEMP/trustcache" ]; then
@@ -259,6 +264,7 @@ jobs:
           fi
           if [ -f "$RUNNER_TEMP/data.dbr" ]; then args+=(--data-ramdisk "$RUNNER_TEMP/data.dbr"); fi
           if [ "$SKIP_SETUP" = true ]; then args+=(--skip-setup); fi
+          if [ "$INIT_DATA" = true ]; then args+=(--init-data); fi
           ./unixnu build payload "${args[@]}"
 
       - name: Collect the text logs
@@ -324,7 +330,7 @@ jobs:
             echo "| payload | ${PAYLOAD:-skipped} |"
             echo
             echo "This workflow only checks that the build works. It publishes text logs (7 days) and no images."
-            xcodebuild -version | head -n 1
+            xcodebuild -version 2>/dev/null | head -n 1 || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove proprietary inputs
