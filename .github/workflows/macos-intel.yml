@@ -214,12 +214,26 @@ jobs:
           # llvm-rc from one LLVM release. llvm@20 ships everything but the linker, which lives in the
           # separate lld@20 keg; llvm-lib is not built on macOS, so expose llvm-ar under that name the
           # way Debian's llvm-lib package does ("llvm-ar" dispatched through argv[0]).
-          # HOMEBREW_NO_INSTALL_UPGRADE keeps brew from rebuilding stale dependencies (cmake, openssl@3)
-          # from source on the x86_64 Tier 3 image, where no bottles are published any more.
-          HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install lld@20
-          command -v "$(brew --prefix lld@20)/bin/lld-link" >/dev/null
+          # `brew install lld@20` upgrades cmake/lz4/xz/zstd from source on the x86_64 Tier 3
+          # image (~32 min) even with HOMEBREW_NO_INSTALL_UPGRADE. lld@20 itself has a bottle:
+          # fetch it and unpack lld-link directly, falling back to brew install if needed.
+          LLD_BIN=""
+          if brew fetch --force-bottle lld@20 >/dev/null 2>&1; then
+            BOTTLE=$(find "$(brew --cache)/downloads" -maxdepth 1 -name '*lld@20--*.tar.gz' | head -n 1 || true)
+            if [ -n "$BOTTLE" ]; then
+              BOTTLE_DIR="$RUNNER_TEMP/lld20-bottle"
+              rm -rf "$BOTTLE_DIR"; mkdir -p "$BOTTLE_DIR"
+              tar -xzf "$BOTTLE" -C "$BOTTLE_DIR"
+              LLD_LINK=$(find "$BOTTLE_DIR" -type f -name lld-link | head -n 1 || true)
+              if [ -n "$LLD_LINK" ]; then LLD_BIN=$(dirname "$LLD_LINK"); fi
+            fi
+          fi
+          if [ -z "$LLD_BIN" ]; then
+            HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install lld@20
+            LLD_BIN="$(brew --prefix lld@20)/bin"
+          fi
           LLVM_BIN="$(brew --prefix llvm@20)/bin"
-          LLD_BIN="$(brew --prefix lld@20)/bin"
+          test -x "$LLD_BIN/lld-link"
           STAGE="$RUNNER_TEMP/clangpdb"
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
