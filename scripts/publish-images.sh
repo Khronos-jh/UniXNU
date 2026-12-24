@@ -13,7 +13,8 @@
 # The release is created as a draft and published only after every asset is uploaded.
 # GitHub limits one release asset to 2 GiB, so userdata-root.img is uploaded in 1900 MiB parts and
 # the parts are streamed through one scratch file at a time to keep the extra disk use bounded.
-set -euo pipefail
+set -eu
+set -o pipefail 2>/dev/null || true
 
 : "${PUBLISH_TOKEN:?PUBLISH_TOKEN is required}"
 : "${WORK:?WORK is required}"

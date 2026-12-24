@@ -366,6 +366,9 @@ jobs:
           # (UniXNU/UniXNU@5243c68); the current upstream submodule already carries a rewritten window/block layout.
           git -C "$GITHUB_WORKSPACE/drivers/DarwinBoot" fetch --depth 1 origin 5243c68ec332a227fe3680cd5da6d5a0e127035c
           git -C "$GITHUB_WORKSPACE/drivers/DarwinBoot" checkout -q FETCH_HEAD
+          # Mark the submodule dirty so unixnu's update_submodules() leaves this pin alone
+          # (otherwise git submodule update --init --recursive resets it to the upstream commit).
+          printf '\n<!-- CI pin: 5243c68 for the caihong DarwinBoot patch series -->\n' >> "$GITHUB_WORKSPACE/drivers/DarwinBoot/AGENTS.md"
           # The firmware checkout resolves MdePkg from its own Mu_Basecore copy, so that copy needs its
           # nested submodules (Brotli, libfdt, mipisyst, libspdm); the edk2 feed checkout has its own.
           # (A plain --recursive would also descend into libspdm's test/OpenSSL trees, which the build never reads.)
